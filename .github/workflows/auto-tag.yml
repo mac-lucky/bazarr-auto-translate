@@ -1,0 +1,43 @@
+name: Auto Tag
+
+run-name: ${{ inputs.images && format('rebuild {0}', inputs.images) || '' }}
+
+# Tags the next patch release when a push to master changes what goes into the
+# image; the tag push runs ci.yml, which tests, scans and publishes. Minor and
+# major versions are tagged by hand.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'bazarr-auto-translate.py'
+  # The nightly GHCR scan in mac-lucky/forgejo-fleet-ops dispatches a rebuild
+  # when a rebuild alone would clear the image's findings, and finds its own
+  # runs again by the run name.
+  workflow_dispatch:
+    inputs:
+      images:
+        description: 'GHCR packages to rebuild, space-separated (set by the nightly scan)'
+        required: false
+        type: string
+        default: ''
+
+# The tag is pushed with a mac-lucky-ci GitHub App token; the job token only reads.
+permissions:
+  contents: read
+
+# A dispatch and a push racing would compute the same tag; queue them instead.
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    uses: mac-lucky/actions-shared-workflows/.github/workflows/auto-tag-reusable.yml@master
+    secrets:
+      CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
+      CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+    with:
+      mode: patch
